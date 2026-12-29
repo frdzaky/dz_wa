@@ -62,6 +62,19 @@ function formatJid(phone) {
   return `${num}@s.whatsapp.net`;
 }
 
+// Verifikasi nomor tujuan terdaftar di WhatsApp dan ambil JID kanoniknya
+async function resolveRecipientJid(sock, to) {
+  const jid = formatJid(to);
+  if (jid.endsWith('@g.us')) {
+    return jid;
+  }
+  const [info] = await sock.onWhatsApp(jid);
+  if (!info?.exists) {
+    return null;
+  }
+  return info.jid || jid;
+}
+
 function clearReconnectTimer(sessionId) {
   const timer = reconnectTimers.get(sessionId);
   if (timer) {
@@ -323,7 +336,10 @@ app.post('/messages/send-text', checkApiKey, async (req, res) => {
       return res.status(400).json({ status: false, message: `Session ${session} belum terhubung` });
     }
 
-    const jid = formatJid(to);
+    const jid = await resolveRecipientJid(s.sock, to);
+    if (!jid) {
+      return res.status(400).json({ status: false, message: `Nomor ${to} tidak terdaftar di WhatsApp` });
+    }
     const result = await s.sock.sendMessage(jid, { text });
     res.json({ status: true, message: 'Pesan terkirim', data: result });
   } catch (err) {
@@ -344,7 +360,10 @@ app.post('/messages/send-image', checkApiKey, async (req, res) => {
       return res.status(400).json({ status: false, message: `Session ${session} belum terhubung` });
     }
 
-    const jid = formatJid(to);
+    const jid = await resolveRecipientJid(s.sock, to);
+    if (!jid) {
+      return res.status(400).json({ status: false, message: `Nomor ${to} tidak terdaftar di WhatsApp` });
+    }
     const result = await s.sock.sendMessage(jid, {
       image: { url: imageUrl },
       caption: caption || ''
