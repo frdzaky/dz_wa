@@ -68,11 +68,16 @@ async function resolveRecipientJid(sock, to) {
   if (jid.endsWith('@g.us')) {
     return jid;
   }
-  const [info] = await sock.onWhatsApp(jid);
-  if (!info?.exists) {
-    return null;
+  try {
+    const [info] = await sock.onWhatsApp(jid);
+    if (!info?.exists) {
+      return null;
+    }
+    return info.jid || jid;
+  } catch (err) {
+    console.warn(`onWhatsApp gagal untuk ${jid}, fallback ke JID langsung:`, err.message);
+    return jid;
   }
-  return info.jid || jid;
 }
 
 function clearReconnectTimer(sessionId) {
@@ -187,6 +192,7 @@ async function restoreAllSessions() {
 app.get('/', (req, res) => {
   res.json({
     status: true,
+    version: '1.1.0',
     message: 'WA Gateway Lite is running',
     active_sessions: sessions.size
   });
@@ -343,7 +349,11 @@ app.post('/messages/send-text', checkApiKey, async (req, res) => {
     const result = await s.sock.sendMessage(jid, { text });
     res.json({ status: true, message: 'Pesan terkirim', data: result });
   } catch (err) {
-    res.status(500).json({ status: false, message: err.message });
+    res.status(500).json({
+      status: false,
+      message: err.message,
+      detail: err.data || err.output?.payload || null
+    });
   }
 });
 
@@ -370,7 +380,11 @@ app.post('/messages/send-image', checkApiKey, async (req, res) => {
     });
     res.json({ status: true, message: 'Gambar terkirim', data: result });
   } catch (err) {
-    res.status(500).json({ status: false, message: err.message });
+    res.status(500).json({
+      status: false,
+      message: err.message,
+      detail: err.data || err.output?.payload || null
+    });
   }
 });
 
